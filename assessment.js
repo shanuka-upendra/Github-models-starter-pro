@@ -54,3 +54,80 @@
 // Example:
 // User: "How do I create a function in JavaScript?"
 // Bot: "You can create a function using the `function` keyword or as an arrow function. Here's an example: ..."
+
+import OpenAI from "openai";
+import dotenv from "dotenv";
+import readline from "readline";
+
+// 1. Load environment variables
+dotenv.config();
+
+const token = process.env.GITHUB_TOKEN;
+const endpoint = "https://models.inference.ai.azure.com";
+// Switched to gpt-4o-mini for better reliability/access
+const modelName = "gpt-4o-mini"; 
+
+if (!token) {
+  console.error("Error: GITHUB_TOKEN is missing in your .env file.");
+  process.exit(1);
+}
+
+// 2. API Initialization
+const client = new OpenAI({ baseURL: endpoint, apiKey: token });
+
+// 3. Setup Readline for CLI interaction
+const rl = readline.createInterface({
+  input: process.stdin,
+  output: process.stdout,
+});
+
+// 4. Conversation History (Memory)
+let messages = [
+  { role: "system", content: "You are a helpful coding assistant. Provide clear code examples and debugging tips." }
+];
+
+async function chat() {
+  console.log('\x1b[36m%s\x1b[0m', '--- AI Coding Assistant Active (Type "exit" to quit) ---');
+
+  const askQuestion = () => {
+    rl.question("\x1b[32mYou: \x1b[0m", async (userInput) => {
+      if (userInput.toLowerCase() === "exit") {
+        console.log("Goodbye!");
+        rl.close();
+        return;
+      }
+
+      // Add user message to history
+      messages.push({ role: "user", content: userInput });
+
+      try {
+        // 5. API Call with Error Handling
+        const response = await client.chat.completions.create({
+          messages: messages,
+          model: modelName,
+        });
+
+        const botReply = response.choices[0].message.content;
+        
+        console.log(`\n\x1b[35mBot:\x1b[0m ${botReply}\n`);
+
+        // Add bot reply to history for multiturn logic
+        messages.push({ role: "assistant", content: botReply });
+        
+        askQuestion(); // Loop again
+      } catch (err) {
+        // 6. Graceful Error Handling
+        if (err.status === 403) {
+          console.error("\x1b[31mError: Access Denied (403). Check your token permissions or try 'gpt-4o-mini'.\x1b[0m");
+        } else {
+          console.error("\x1b[31mAn unexpected error occurred:\x1b[0m", err.message);
+        }
+        rl.close();
+      }
+    });
+  };
+
+  askQuestion();
+}
+
+chat();
